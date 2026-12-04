@@ -1,0 +1,53 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function hasValidBook(data) {
+      return data.keys().hasAll(['title', 'author', 'status', 'notes', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title',
+          'author',
+          'year',
+          'coverUrl',
+          'status',
+          'notes',
+          'updatedAt'
+        ])
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 300
+        && data.author is string
+        && data.author.size() <= 2000
+        && data.status is string
+        && data.status in ['notStarted', 'reading', 'finished']
+        && data.notes is string
+        && data.notes.size() <= 10000
+        && data.updatedAt is timestamp
+        && (!('year' in data) || data.year == null || (
+          data.year is int && data.year >= 0 && data.year <= 2100
+        ))
+        && (!('coverUrl' in data) || data.coverUrl == null || (
+          data.coverUrl is string && data.coverUrl.size() <= 2048
+        ));
+    }
+
+    match /users/{uid}/books/{bookId} {
+      allow read, delete: if isOwner(uid);
+      allow create: if isOwner(uid) && hasValidBook(request.resource.data);
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title',
+          'author',
+          'year',
+          'coverUrl',
+          'status',
+          'notes',
+          'updatedAt'
+        ])
+        && hasValidBook(request.resource.data);
+    }
+  }
+}
